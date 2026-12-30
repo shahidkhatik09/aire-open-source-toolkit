@@ -28,16 +28,20 @@ class Page(HTMLParser):
         self.title = []
         self.in_title = False
         self.label_depth = 0
+        self._label_stack = []
+        self.nonempty_label_fors = set()
         self.wrapped_controls = set()
         self.label_stack = []
         self.explicit_label_text = {}
 
     def handle_starttag(self, tag, attrs):
-        self.tags.append((tag, dict(attrs), self.getpos()[0]))
+        attr_dict = dict(attrs)
+        self.tags.append((tag, attr_dict, self.getpos()[0]))
         if tag == "title":
             self.in_title = True
         if tag == "label":
             self.label_depth += 1
+            self._label_stack.append([attr_dict.get("for"), []])
             self.label_stack.append([dict(attrs).get("for"), []])
         elif tag in {"input", "select", "textarea"} and self.label_depth:
             self.wrapped_controls.add(len(self.tags) - 1)
@@ -56,6 +60,10 @@ class Page(HTMLParser):
             self.in_title = False
         if tag == "label":
             self.label_depth = max(0, self.label_depth - 1)
+            if self._label_stack:
+                for_id, parts = self._label_stack.pop()
+                if for_id and "".join(parts).strip():
+                    self.nonempty_label_fors.add(for_id)
             if self.label_stack:
                 for_value, parts = self.label_stack.pop()
                 if for_value:
@@ -68,6 +76,8 @@ class Page(HTMLParser):
     def handle_data(self, data):
         if self.in_title:
             self.title.append(data)
+        if self._label_stack:
+            self._label_stack[-1][1].append(data)
         for entry in self.label_stack:
             entry[1].append(data)
 
@@ -179,6 +189,7 @@ def scan(root):
             add(file, "DESCRIPTION", "Missing or empty meta description")
         if page.has_base:
             add(file, "BASE_UNSUPPORTED", "Page uses a base URL; local URL checks skipped")
+        associated_labels = page.nonempty_label_fors
         associated_labels = {for_value for for_value, text in page.explicit_label_text.items()
                              if text.strip()}
         page_ids = page.ids

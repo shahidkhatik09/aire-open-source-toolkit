@@ -61,6 +61,32 @@ class CheckTests(unittest.TestCase):
             (self.root / "logo.png").touch()
             self.assertEqual(main([str(self.root), "--json"]), 0)
 
+    def test_whitespace_only_explicit_label_reports_control_label(self):
+        html = (
+            "<!doctype html><html lang='en'><head><title>Form</title>"
+            "<meta name='viewport' content='width=device-width'>"
+            "<meta name='description' content='Form page'></head>"
+            "<body><main><h1>Form</h1>"
+            "<label for='name'> </label><input id='name'>"
+            "</main></body></html>"
+        )
+        (self.root / "index.html").write_text(html)
+        codes = [f["code"] for f in scan(self.root)["findings"]]
+        self.assertIn("CONTROL_LABEL", codes)
+
+    def test_whitespace_label_with_aria_label_or_nonempty_label_passes(self):
+        html = (
+            "<!doctype html><html lang='en'><head><title>Form</title>"
+            "<meta name='viewport' content='width=device-width'>"
+            "<meta name='description' content='Form page'></head>"
+            "<body><main><h1>Form</h1>"
+            "<label for='a'> </label><input id='a' aria-label='Name'>"
+            "<label for='b'>Email</label><input id='b'>"
+            "</main></body></html>"
+        )
+        (self.root / "index.html").write_text(html)
+        codes = [f["code"] for f in scan(self.root)["findings"]]
+        self.assertNotIn("CONTROL_LABEL", codes)
     def test_area_href_broken_and_valid_local_links(self):
         (self.root / "target.html").write_text(GOOD)
         html = (
